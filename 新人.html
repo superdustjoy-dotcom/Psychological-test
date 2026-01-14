@@ -1,0 +1,302 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>心理測驗系統</title>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <style>
+        :root {
+            --primary: #2d5a27; /* 專業森林綠 */
+            --secondary: #6b8e23;
+            --bg: #fdfaf6;
+            --card: #ffffff;
+            --accent: #d4a373;
+            --text: #3e4a3d;
+        }
+
+        body {
+            font-family: "PingFang TC", "Microsoft JhengHei", sans-serif;
+            background-color: var(--bg);
+            color: var(--text);
+            margin: 0; padding: 20px;
+            display: flex; flex-direction: column; align-items: center;
+        }
+
+        .container {
+            max-width: 850px; width: 100%;
+            background: var(--card);
+            padding: 40px; border-radius: 20px;
+            box-shadow: 0 12px 40px rgba(0,0,0,0.06);
+        }
+
+        .header {
+            text-align: center; border-bottom: 2px solid var(--primary);
+            margin-bottom: 30px; padding-bottom: 20px;
+        }
+
+        h1 { color: var(--primary); font-size: 32px; margin: 0; letter-spacing: 5px; }
+
+        .progress-container {
+            position: sticky; top: 0; background: white; padding: 10px 0; z-index: 100;
+        }
+
+        .progress-bar { height: 8px; background: #eee; border-radius: 4px; overflow: hidden; }
+        .progress-fill { height: 100%; background: var(--secondary); width: 0%; transition: 0.3s; }
+
+        .q-block { margin-bottom: 25px; padding: 20px; border-bottom: 1px solid #f0f0f0; }
+        .q-text { font-size: 1.1em; font-weight: 600; margin-bottom: 15px; display: block; }
+        
+        .options { display: flex; justify-content: space-between; gap: 8px; }
+
+        .opt-label {
+            flex: 1; text-align: center; padding: 12px 5px;
+            border: 1px solid #ddd; border-radius: 10px;
+            cursor: pointer; font-size: 13px; transition: 0.2s;
+        }
+
+        input[type="radio"] { display: none; }
+        input[type="radio"]:checked + .opt-label {
+            background-color: var(--primary); color: white; border-color: var(--primary);
+        }
+
+        .btn {
+            width: 100%; padding: 18px; background: var(--primary);
+            color: white; border: none; border-radius: 12px;
+            font-size: 1.1em; font-weight: bold; cursor: pointer;
+            margin-top: 30px; transition: 0.3s;
+        }
+
+        #pwdModal, #reportPage {
+            display: none; position: fixed; top: 0; left: 0;
+            width: 100%; height: 100%; background: rgba(0,0,0,0.5);
+            backdrop-filter: blur(5px); z-index: 1000;
+            justify-content: center; align-items: center;
+        }
+
+        #reportPage { background: var(--bg); position: absolute; overflow-y: auto; padding: 40px 0; }
+
+        .report-section {
+            background: white; border-radius: 15px; padding: 25px; margin-bottom: 20px;
+            box-shadow: 0 4px 15px rgba(0,0,0,0.03); border-left: 6px solid var(--primary);
+        }
+
+        .chart-box { max-width: 450px; margin: 20px auto; }
+        .bei-strategy { background: #fdfaf6; border: 1px dashed var(--accent); padding: 15px; border-radius: 10px; margin-top: 10px; font-size: 14px; }
+        
+        @media (max-width: 600px) { .options { flex-direction: column; } }
+    </style>
+</head>
+<body>
+
+<div class="container" id="surveyHome">
+    <div class="header">
+        <h1>心理測驗</h1>
+    </div>
+
+    <div class="progress-container">
+        <div style="font-size: 12px; margin-bottom: 5px; color: #666;">作答進度：<span id="progressText">0</span>%</div>
+        <div class="progress-bar"><div class="progress-fill" id="progressFill"></div></div>
+    </div>
+
+    <form id="quizForm">
+        <div id="qList"></div>
+        <button type="button" class="btn" onclick="submitSurvey()">提交並生成專業報告</button>
+    </form>
+</div>
+
+<div id="pwdModal">
+    <div class="modal-content" style="background:white; padding:30px; border-radius:15px; text-align:center;">
+        <h3>報告解鎖</h3>
+        <p style="font-size:13px; color:#666;">請輸入授權密碼以查看深度分析</p>
+        <input type="password" id="pwdInput" style="width:80%; padding:10px; margin-bottom:15px; border:1px solid #ddd; border-radius:5px;">
+        <button class="btn" style="padding:10px; margin:0;" onclick="checkPwd()">解鎖報告</button>
+    </div>
+</div>
+
+<div id="reportPage">
+    <div class="container">
+        <div class="header"><h1>測驗結果深度診斷</h1></div>
+        
+        <div class="chart-box">
+            <canvas id="radarChart"></canvas>
+        </div>
+
+        <div id="reportContent"></div>
+
+        <div class="report-section" style="border-left-color: #999;">
+            <p style="font-size: 12px; color: #777;">
+                本測驗依據台灣《就業服務法》第5條與《個人資料保護法》設計。<br>
+                所有數據僅供招聘參考，建議結合實際面試表現進行綜合決策。
+            </p>
+        </div>
+
+        <div style="background:#eee; padding:20px; border-radius:10px; text-align:center;">
+            <strong>管理員設置：</strong> 
+            修改密碼 <input type="text" id="newPwd" placeholder="新密碼" style="padding:5px; border-radius:4px; border:1px solid #ccc;"> 
+            <button onclick="updatePwd()">更新</button>
+            <button onclick="window.location.reload()" style="margin-left:10px;">重新測驗</button>
+        </div>
+    </div>
+</div>
+
+<script>
+    // 初始化密碼管理
+    const PWD_KEY = "psy_test_secure_vfinal";
+    if(!localStorage.getItem(PWD_KEY)) localStorage.setItem(PWD_KEY, "18916906");
+
+    // 測驗題目集 (包含打散順序與反向計分)
+    const questions = [
+        { id: 1, dim: "C", text: "我做事總是很有條理，且習慣嚴格遵循既定的SOP。", rev: false },
+        { id: 2, dim: "E", text: "在高度壓力的環境下，我偶爾會感到焦慮並難以專注。", rev: true },
+        { id: 3, dim: "H", text: "為了達成重要的業績目標，有時候稍微通融一下規定是可以接受的。", rev: true },
+        { id: 4, dim: "C", text: "在工作繁忙時，我偶爾會省略一些看似不重要的記錄步驟。", rev: true },
+        { id: 5, dim: "E", text: "面對突然的稽核或變故，我通常能保持穩定的專業態度。", rev: false },
+        { id: 6, dim: "H", text: "即使沒有人會發現，我也會主動更正報表上的錯誤數據。", rev: false },
+        { id: 7, dim: "C", text: "我認為重複性的品管檢查非常枯燥，有時會讓我感到分心。", rev: true },
+        { id: 8, dim: "E", text: "我很少因為工作上的失敗而感到沮喪或意志消沉。", rev: false },
+        { id: 9, dim: "H", text: "我不認同「為了獲取成功可以適度操縱他人」的職場策略。", rev: false },
+        { id: 10, dim: "C", text: "執行任何任務前，我一定會先準備好完整的查檢清單。", rev: false },
+        { id: 11, dim: "E", text: "被當眾批評後，我通常需要一段時間才能平復心情。", rev: true },
+        { id: 12, dim: "H", text: "我認為自己應該享有比其他同級員工更多的權限或待遇。", rev: true },
+        { id: 13, dim: "C", text: "我是一個高度自律的人，能確保工作產出始終維持高品質。", rev: false },
+        { id: 14, dim: "E", text: "遇到製程瓶頸時，我會感到煩躁並容易對同事失去耐心。", rev: true },
+        { id: 15, dim: "H", text: "我對權力地位與奢侈生活的渴望程度非常強烈。", rev: true },
+        { id: 16, dim: "C", text: "我認同品質的穩定性是企業最核心的競爭力。", rev: false },
+        { id: 17, dim: "E", text: "在面臨高度不確定的決策時，我能展現良好的情緒韌性。", rev: false },
+        { id: 18, dim: "H", text: "我寧願承擔誠實帶來的損失，也不願透過欺騙獲取利益。", rev: false },
+        { id: 19, dim: "C", text: "我覺得偶爾違反一些微小的規定，並不會真正影響整體品質。", rev: true },
+        { id: 20, dim: "E", text: "我能將高壓的工作情緒與私人的生活完全區隔。", rev: false },
+        { id: 21, dim: "H", text: "如果上級要求我配合隱瞞數據異常，我會感到不適並拒絕執行。", rev: false },
+        { id: 22, dim: "C", text: "在無人監督的狀態下，我的工作專注度偶爾會有所下降。", rev: true },
+        { id: 23, dim: "E", text: "我具備快速從挫折中恢復並尋求解決方案的心理能力。", rev: false },
+        { id: 24, dim: "H", text: "我認為適度奉承主管是換取職場升遷的必要手段。", rev: true },
+        { id: 25, dim: "C", text: "我對自己的產出有極高的要求，總是以最高標準進行自我審視。", rev: false },
+        { id: 26, dim: "E", text: "長期面對固定且枯燥的製程工作，會讓我產生焦慮感。", rev: true },
+        { id: 27, dim: "H", text: "我習慣歸功於團隊，而不會刻意在主管面前誇大個人貢獻。", rev: false },
+        { id: 28, dim: "C", text: "我做事非常有計畫，很少在截止日期前才匆忙趕工。", rev: false },
+        { id: 29, dim: "E", text: "對於未知的變化與挑戰，我通常充滿好奇而非恐懼。", rev: false },
+        { id: 30, dim: "H", text: "「正直誠信」是我評斷一個人專業素養的最重要指標。", rev: false }
+    ];
+
+    // 渲染題目
+    const qList = document.getElementById("qList");
+    questions.forEach((q, idx) => {
+        const block = document.createElement("div");
+        block.className = "q-block";
+        block.innerHTML = `
+            <span class="q-text">${idx+1}. ${q.text}</span>
+            <div class="options">
+                ${["極不符合", "不符合", "普通", "符合", "極其符合"].map((t, i) => `
+                    <input type="radio" name="q${q.id}" id="q${q.id}_${i}" value="${i+1}" onchange="updateProgress()">
+                    <label for="q${q.id}_${i}" class="opt-label">${t}</label>
+                `).join('')}
+            </div>
+        `;
+        qList.appendChild(block);
+    });
+
+    function updateProgress() {
+        const checked = document.querySelectorAll('input[type="radio"]:checked').length;
+        const pct = Math.round((checked / 30) * 100);
+        document.getElementById("progressFill").style.width = pct + "%";
+        document.getElementById("progressText").innerText = pct;
+    }
+
+    function submitSurvey() {
+        if(document.querySelectorAll('input[type="radio"]:checked').length < 30) {
+            alert("請完成所有題目後再提交。");
+            return;
+        }
+        document.getElementById("pwdModal").style.display = "flex";
+    }
+
+    function checkPwd() {
+        if(document.getElementById("pwdInput").value === localStorage.getItem(PWD_KEY)) {
+            document.getElementById("pwdModal").style.display = "none";
+            generateFullReport();
+        } else {
+            alert("密碼錯誤，請確認授權。");
+        }
+    }
+
+    function updatePwd() {
+        const val = document.getElementById("newPwd").value;
+        if(val) { localStorage.setItem(PWD_KEY, val); alert("密碼已更新。"); }
+    }
+
+    function generateFullReport() {
+        const data = new FormData(document.getElementById("quizForm"));
+        let scores = { C: 0, E: 0, H: 0 };
+        
+        questions.forEach(q => {
+            let val = parseInt(data.get(`q${q.id}`));
+            // 反向題計分：選 5 分得 1 分
+            scores[q.dim] += q.rev ? (6 - val) : val;
+        });
+
+        // 換算為 100 分制
+        const final = { C: scores.C * 2, E: scores.E * 2, H: scores.H * 2 };
+
+        document.getElementById("surveyHome").style.display = "none";
+        document.getElementById("reportPage").style.display = "block";
+
+        // 視覺化雷達圖 
+        new Chart(document.getElementById('radarChart'), {
+            type: 'radar',
+            data: {
+                labels: ['嚴謹性 (C)', '情緒穩定 (E)', '誠實謙遜 (H)'],
+                datasets: [{
+                    label: '候選人特質剖面',
+                    data: [final.C, final.E, final.H],
+                    fill: true,
+                    backgroundColor: 'rgba(45, 90, 39, 0.2)',
+                    borderColor: 'rgb(45, 90, 39)',
+                    pointBackgroundColor: 'rgb(45, 90, 39)',
+                }]
+            },
+            options: { scales: { r: { min: 0, max: 100, ticks: { stepSize: 20 } } } }
+        });
+
+        renderAnalysis(final);
+    }
+
+    function renderAnalysis(s) {
+        const container = document.getElementById("reportContent");
+        container.innerHTML = "";
+        
+        const configs = [
+            { 
+                key: "C", title: "嚴謹性 (Conscientiousness) — 態度與精確度", score: s.C,
+                desc: "測量個人的責任感與對 SOP 的忠誠度。高分者具備極強的成就動機，能顯著降低操作誤差風險。",
+                bei: "「請分享一次您在極大壓力下，仍堅持完整執行製程細節的經驗。當時您是如何維持專注的？」"
+            },
+            { 
+                key: "E", title: "情緒穩定性 (Emotional Stability) — 抗壓韌性", score: s.E,
+                desc: "測量在變動或危機情境下的心理強度。高分者是穩定的團隊核心，能避免「辦公室戲劇」的情緒耗損。",
+                bei: "「當您的工作成果遭到主管或客戶嚴厲且不公的批評時，您會如何調節當下的反應？」"
+            },
+            { 
+                key: "H", title: "誠實謙遜 (Honesty-Humility) — 職業倫理", score: s.H,
+                desc: "針對製藥倫理、誠信公正的直接評估。高分者具備強烈的道德防線，較不具備權宜與操縱他人的傾向。",
+                bei: "「如果您發現一位表現優異的同事，為了縮短工時而隱瞞了非關鍵性的數據異常，您會如何處置？」"
+            }
+        ];
+
+        configs.forEach(conf => {
+            const card = document.createElement("div");
+            card.className = "report-section";
+            card.innerHTML = `
+                <h3>${conf.title}：${conf.score} 分</h3>
+                <p><strong>專家診斷：</strong> ${conf.desc}</p>
+                <div class="bei-strategy">
+                    <strong>🎤 行為面試追問策略 (BEI Strategy)：</strong><br>
+                    ${conf.bei}
+                </div>
+            `;
+            container.appendChild(card);
+        });
+    }
+</script>
+</body>
+</html>
